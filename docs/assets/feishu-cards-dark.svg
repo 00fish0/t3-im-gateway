@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="332" viewBox="0 0 960 332" role="img" aria-label="Feishu Card 2.0 and thread routing overview">
+  <rect x="0.5" y="0.5" width="959" height="331" rx="6" fill="#0d1117" stroke="#30363d"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="28" y="34" font-size="11" font-weight="600" fill="#8d96a0" letter-spacing="0.5">FEISHU CARD 2.0 INTERACTIONS (ZERO WEBHOOK SETUP · SLASH FALLBACK ON WECHAT)</text>
+
+    <!-- Card 1: Reply -->
+    <g transform="translate(28, 50)">
+      <rect x="0" y="0" width="290" height="254" rx="6" fill="#0d1117" stroke="#30363d"/>
+      <path d="M 0 6 Q 0 0 6 0 L 284 0 Q 290 0 290 6 L 290 42 L 0 42 Z" fill="#161b22"/>
+      <line x1="0" y1="42" x2="290" y2="42" stroke="#30363d"/>
+      <circle cx="18" cy="21" r="4.5" fill="#3fb950"/>
+      <text x="30" y="25" font-size="12.5" font-weight="600" fill="#e6edf3">Completed · Fix Cache LRU</text>
+
+      <text x="16" y="68" font-size="11.5" fill="#e6edf3">Patched eviction guard and added</text>
+      <text x="16" y="86" font-size="11.5" fill="#e6edf3">regression tests for idle resets.</text>
+
+      <rect x="16" y="102" width="258" height="38" rx="4" fill="#161b22" stroke="#21262d"/>
+      <text x="26" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#3fb950">78 passed · ruff check clean</text>
+
+      <text x="16" y="164" font-size="11.5" font-weight="600" fill="#58a6ff">Open in T3 Code Thread ↗</text>
+
+      <line x1="16" y1="184" x2="274" y2="184" stroke="#21262d"/>
+
+      <rect x="16" y="198" width="122" height="30" rx="6" fill="#21262d" stroke="#30363d"/>
+      <text x="77" y="217" text-anchor="middle" font-size="11.5" font-weight="600" fill="#e6edf3">Inbox</text>
+
+      <rect x="152" y="198" width="122" height="30" rx="6" fill="#238636"/>
+      <text x="213" y="217" text-anchor="middle" font-size="11.5" font-weight="600" fill="#ffffff">Done (/done)</text>
+
+      <text x="16" y="244" font-size="10.5" fill="#8d96a0">Updated in-place from status card</text>
+    </g>
+
+    <!-- Card 2: Thread List -->
+    <g transform="translate(335, 50)">
+      <rect x="0" y="0" width="290" height="254" rx="6" fill="#0d1117" stroke="#30363d"/>
+      <path d="M 0 6 Q 0 0 6 0 L 284 0 Q 290 0 290 6 L 290 42 L 0 42 Z" fill="#161b22"/>
+      <line x1="0" y1="42" x2="290" y2="42" stroke="#30363d"/>
+      <circle cx="18" cy="21" r="4.5" fill="#58a6ff"/>
+      <text x="30" y="25" font-size="12.5" font-weight="600" fill="#e6edf3">/list all · Sync: ON</text>
+
+      <!-- Row 1 -->
+      <rect x="14" y="54" width="262" height="44" rx="6" fill="#121d2f" stroke="#388bfd"/>
+      <text x="24" y="73" font-size="11.5" font-weight="600" fill="#e6edf3">1. Nightly Perf Triage</text>
+      <text x="24" y="90" font-size="10.5" fill="#8d96a0">Work · running</text>
+      <text x="246" y="80" text-anchor="middle" font-size="10.5" font-weight="600" fill="#58a6ff">Active</text>
+
+      <!-- Row 2 -->
+      <rect x="14" y="106" width="262" height="44" rx="6" fill="#161b22" stroke="#21262d"/>
+      <text x="24" y="125" font-size="11.5" font-weight="600" fill="#e6edf3">2. PR #418 Review</text>
+      <text x="24" y="142" font-size="10.5" fill="#8d96a0">Work · Web thread</text>
+      <rect x="214" y="116" width="52" height="24" rx="5" fill="#21262d" stroke="#30363d"/>
+      <text x="240" y="132" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e6edf3">Switch</text>
+
+      <!-- Row 3 -->
+      <rect x="14" y="158" width="262" height="44" rx="6" fill="#161b22" stroke="#21262d"/>
+      <text x="24" y="177" font-size="11.5" font-weight="600" fill="#e6edf3">3. Feishu Inbox</text>
+      <text x="24" y="194" font-size="10.5" fill="#8d96a0">Inbox · reusable</text>
+      <rect x="214" y="168" width="52" height="24" rx="5" fill="#21262d" stroke="#30363d"/>
+      <text x="240" y="184" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e6edf3">Switch</text>
+
+      <rect x="14" y="212" width="126" height="28" rx="6" fill="#21262d" stroke="#30363d"/>
+      <text x="77" y="230" text-anchor="middle" font-size="11" font-weight="600" fill="#e6edf3">Toggle /sync</text>
+      <rect x="150" y="212" width="126" height="28" rx="6" fill="#21262d" stroke="#30363d"/>
+      <text x="213" y="230" text-anchor="middle" font-size="11" font-weight="600" fill="#e6edf3">Return to Inbox</text>
+    </g>
+
+    <!-- Card 3: Pending Question -->
+    <g transform="translate(642, 50)">
+      <rect x="0" y="0" width="290" height="254" rx="6" fill="#0d1117" stroke="#30363d"/>
+      <path d="M 0 6 Q 0 0 6 0 L 284 0 Q 290 0 290 6 L 290 42 L 0 42 Z" fill="#161b22"/>
+      <line x1="0" y1="42" x2="290" y2="42" stroke="#30363d"/>
+      <circle cx="18" cy="21" r="4.5" fill="#58a6ff"/>
+      <text x="30" y="25" font-size="12.5" font-weight="600" fill="#e6edf3">Pending Input · PR #418</text>
+
+      <text x="16" y="68" font-size="11.5" font-weight="600" fill="#e6edf3">How should I proceed?</text>
+      <text x="16" y="86" font-size="11" fill="#8d96a0">Both test lanes passed.</text>
+
+      <rect x="16" y="102" width="258" height="30" rx="6" fill="#121d2f" stroke="#388bfd"/>
+      <text x="28" y="121" font-size="11.5" font-weight="600" fill="#58a6ff">1. Keep compat alias (Rec.)</text>
+
+      <rect x="16" y="140" width="258" height="30" rx="6" fill="#21262d" stroke="#30363d"/>
+      <text x="28" y="159" font-size="11.5" fill="#e6edf3">2. Cut over to new schema</text>
+
+      <rect x="16" y="178" width="258" height="30" rx="6" fill="#21262d" stroke="#30363d"/>
+      <text x="28" y="197" font-size="11.5" fill="#e6edf3">3. Leave unstaged for review</text>
+
+      <text x="16" y="230" font-size="10.5" fill="#8d96a0">Tap button or reply 1 / 2 / 3</text>
+      <text x="16" y="245" font-size="10.5" fill="#8d96a0">Submits t3_pending_request directly</text>
+    </g>
+  </g>
+</svg>
