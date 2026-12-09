@@ -312,3 +312,32 @@ async def test_cli_mode_combines_inbox_launch_rotates_on_clear_and_saves_attachm
     saved_files = list((tmp_path / "attachments").iterdir())
     assert len(saved_files) == 1
     assert saved_files[0].read_bytes() == b"sample data"
+
+
+async def test_inbox_fast_options_are_separate_from_work_project_options(engine):
+    engine.config.t3.inbox_provider = "provider-fast"
+    engine.config.t3.inbox_model = "fast-model"
+    engine.config.t3.inbox_model_options = {"serviceTier": "priority", "reasoningEffort": "low"}
+    engine.t3.list_projects.return_value = [
+        T3Project(id="inbox", title="Inbox"),
+        T3Project(
+            id="work",
+            title="Work",
+            default_provider="provider-heavy",
+            default_model="deep-model",
+            default_options={"thought_level": "xhigh"},
+        ),
+    ]
+
+    await engine.router.handle_message(message(1, "Quick question"))
+    inbox_call = engine.t3.launch_thread.await_args_list[0].kwargs
+    assert inbox_call["provider"] == "provider-fast"
+    assert inbox_call["model"] == "fast-model"
+    assert inbox_call["options"] == {"serviceTier": "priority", "reasoningEffort": "low"}
+
+    await engine.router.handle_message(message(2, "/proj Work"))
+    await engine.router.handle_message(message(3, "/new Investigate latency regression"))
+    work_call = engine.t3.launch_thread.await_args_list[1].kwargs
+    assert work_call["provider"] == "provider-heavy"
+    assert work_call["model"] == "deep-model"
+    assert work_call["options"] == {"thought_level": "xhigh"}

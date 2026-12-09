@@ -229,10 +229,13 @@ class MessageRouter:
 
     async def _work_project(self, route: _Route) -> T3Project:
         if route.binding.default_project_id:
-            return T3Project(
-                id=route.binding.default_project_id,
-                title=route.binding.default_project_title or route.binding.default_project_id,
-            )
+            try:
+                return await self._project(route.binding.default_project_id)
+            except _RouteError:
+                return T3Project(
+                    id=route.binding.default_project_id,
+                    title=route.binding.default_project_title or route.binding.default_project_id,
+                )
         name = self.config.t3.default_work_project
         return await self._project(name, create=name == self.config.t3.inbox_project)
 
@@ -316,6 +319,49 @@ class MessageRouter:
         self._bind(route, thread)
         return f"已返回收件箱：{thread.title}"
 
+    async def _resolve_model_selection(
+        self, project: T3Project, *, inbox: bool,
+    ) -> tuple[str | None, str | None, dict[str, Any]]:
+        settings = self.config.t3
+        if inbox and settings.inbox_model:
+            provider = settings.inbox_provider or settings.default_provider or project.default_provider
+            model = settings.inbox_model
+            options = dict(settings.inbox_model_options or settings.default_model_options)
+        elif settings.default_model:
+            provider = settings.default_provider
+            model = settings.default_model
+            options = dict(
+                (settings.inbox_model_options if inbox and settings.inbox_model_options else None)
+                or settings.default_model_options
+            )
+        elif project.default_model:
+            provider = (
+                (settings.inbox_provider if inbox and settings.inbox_provider else None)
+                or settings.default_provider
+                or project.default_provider
+            )
+            model = project.default_model
+            override_opts = settings.inbox_model_options if inbox else settings.default_model_options
+            options = {**project.default_options, **override_opts}
+        else:
+            provider = (settings.inbox_provider if inbox else None) or settings.default_provider
+            model = None
+            try:
+                choices = await self.t3_client.get_capabilities()
+            except T3ClientError:
+                choices = []
+            if choices:
+                matched = next(
+                    ((p, m) for p, m, _ in choices if provider and p == provider),
+                    (choices[0][0], choices[0][1]),
+                )
+                provider, model = matched
+            options = dict(
+                (settings.inbox_model_options if inbox and settings.inbox_model_options else None)
+                or settings.default_model_options
+            )
+        return provider, model, options
+
     async def _launch(
         self, route: _Route, project: T3Project, title: str, message: str | None = None,
         *, inbox: bool = False,
@@ -325,23 +371,22 @@ class MessageRouter:
             settings.default_runtime_mode if route.role == RoleName.OWNER and not (route.group and inbox)
             else self.policy.get_role_policy(RoleName.GUEST if route.group else route.role).runtime_mode
         )
-        provider = settings.default_provider or project.default_provider
-        model = settings.default_model or project.default_model
-        if not model:
-            try:
-                choices = await self.t3_client.get_capabilities()
-            except T3ClientError:
-                choices = []
-            if choices:
-                provider, model = choices[0][0], choices[0][1]
-        result = await self.t3_client.launch_thread(
-            title=title, project_id=project.id, message=message, runtime_mode=runtime_mode,
-            provider=provider, model=model,
-            client_request_id=(
+        provider, model, options = await self._resolve_model_selection(project, inbox=inbox)
+        launch_kwargs: dict[str, Any] = {
+            "title": title,
+            "project_id": project.id,
+            "message": message,
+            "runtime_mode": runtime_mode,
+            "provider": provider,
+            "model": model,
+            "client_request_id": (
                 f"im:inbox:{route.binding.channel_key}" if inbox
                 else f"im:new:{route.msg.platform.value}:{route.msg.message_id}"
             ),
-        )
+        }
+        if options:
+            launch_kwargs["options"] = options
+        result = await self.t3_client.launch_thread(**launch_kwargs)
         if not (thread_id := result.get("threadId") or result.get("thread_id")):
             raise T3ClientError("T3 launch did not return a thread ID")
         return self._remember_thread(T3Thread(

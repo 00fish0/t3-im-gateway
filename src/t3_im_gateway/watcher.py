@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from contextlib import suppress
 from typing import Any
@@ -112,6 +113,9 @@ class T3Watcher:
         active_run_id = thread.get("activeRunId") or thread.get("active_run_id")
         if not run.run_id or not active_run_id or run.run_id == active_run_id:
             if pending_count and pending_count > 0:
+                live_title = thread.get("title") or run.thread_title
+                if live_title != run.thread_title:
+                    run = run.model_copy(update={"thread_title": live_title})
                 await self._notify_pending(run, adapter, status)
             elif run.pending_request_id:
                 self.state.update_tracked_run(
@@ -150,13 +154,98 @@ class T3Watcher:
                 logger.warning("Could not send Feishu question card: %s", exc)
         return await adapter.send_text(run.chat_id, fallback, reply_to=run.reply_to_message_id)
 
+    async def _discover_spawned_threads(self, run: TrackedRun) -> list[T3Thread]:
+        finder = getattr(self.t3_client, "get_launched_threads", None)
+        if not callable(finder):
+            return []
+        try:
+            maybe = finder(run.thread_id, run_id=run.run_id)
+            if not inspect.isawaitable(maybe):
+                return []
+            launched = await maybe
+        except Exception as exc:
+            logger.warning("Could not inspect launched threads for %s: %s", run.thread_id, exc)
+            return []
+        if not isinstance(launched, list):
+            return []
+        active_pairs = {
+            (entry.channel_key, entry.thread_id)
+            for entry in self.state.list_active_tracked_runs()
+        }
+        tracked: list[T3Thread] = []
+        for spawned in launched:
+            if not isinstance(spawned, T3Thread) or not spawned.thread_id or spawned.thread_id == run.thread_id:
+                continue
+            tracked.append(spawned)
+            self.state.set_meta(f"thread:{spawned.thread_id}", spawned.model_dump_json())
+            if (run.channel_key, spawned.thread_id) in active_pairs:
+                continue
+            active_pairs.add((run.channel_key, spawned.thread_id))
+            self.state.add_tracked_run(
+                TrackedRun(
+                    run_id=spawned.active_run_id or spawned.latest_run_id,
+                    thread_id=spawned.thread_id,
+                    thread_title=spawned.title,
+                    project_title=spawned.project_title,
+                    channel_key=run.channel_key,
+                    platform=run.platform,
+                    chat_id=run.chat_id,
+                    reply_to_message_id=run.reply_to_message_id,
+                    origin="auto_watch",
+                    last_status=spawned.status or "running",
+                )
+            )
+        return tracked
+
+    def _is_inbox_thread(self, binding: Any, thread_id: str) -> bool:
+        if binding and binding.inbox_thread_id == thread_id:
+            return True
+        return self.state.get_meta(f"inbox:{thread_id}") == "1"
+
+    def _is_current_thread(self, binding: Any, thread_id: str) -> bool:
+        if binding is None:
+            return True
+        if binding.bind_mode == BindMode.SHARED:
+            slot = self.state.get_shared_slot()
+            return slot.thread_id == thread_id
+        return binding.active_thread_id == thread_id
+
     async def _notify_terminal(self, run: TrackedRun, adapter: IMAdapter, status: str) -> None:
         thread, reply = await self.t3_client.get_latest_assistant_reply(
             run.thread_id, run_id=run.run_id
         )
+        binding = self.state.get_binding(run.channel_key)
+        is_owner = bool(binding and binding.role_scope == "owner")
+        is_inbox = self._is_inbox_thread(binding, run.thread_id)
+        is_current = self._is_current_thread(binding, run.thread_id)
+        spawned: list[T3Thread] = []
+        if (
+            self.config.t3.auto_watch_spawned_threads
+            and status == "completed"
+            and run.origin == "im"
+            and is_owner
+            and is_inbox
+        ):
+            spawned = await self._discover_spawned_threads(run)
         title = thread.title or run.thread_title or run.thread_id
-        fallback = "\n\n".join(part for part in (f"{title} — {status}", reply, thread.link) if part)
-        message_id = await self._deliver_terminal(run, adapter, thread, status, title, reply, fallback)
+        spawn_note = "已自动跟踪新线程，有提问或完成后会自动推送。" if spawned else ""
+        fallback = "\n\n".join(
+            part for part in (f"{title} — {status}", reply, spawn_note, thread.link) if part
+        )
+        message_id = await self._deliver_terminal(
+            run,
+            adapter,
+            thread,
+            status,
+            title,
+            reply,
+            fallback,
+            binding=binding,
+            is_owner=is_owner,
+            is_inbox=is_inbox,
+            is_current=is_current,
+            spawned=spawned,
+        )
         if message_id is not None:
             self.state.update_tracked_run(
                 run.model_copy(
@@ -178,12 +267,17 @@ class T3Watcher:
         title: str,
         reply: str,
         fallback: str,
+        *,
+        binding: Any = None,
+        is_owner: bool = False,
+        is_inbox: bool = False,
+        is_current: bool = True,
+        spawned: list[T3Thread] | None = None,
     ) -> str | None:
         if run.platform == Platform.FEISHU and self.config.feishu.enable_cards:
             try:
                 from t3_im_gateway.adapters.feishu_cards import build_reply_card
 
-                binding = self.state.get_binding(run.channel_key)
                 card = build_reply_card(
                     thread_id=run.thread_id,
                     thread_title=title,
@@ -191,10 +285,12 @@ class T3Watcher:
                     reply_text=reply,
                     thread_link=thread.link,
                     status=status,
-                    is_inbox=bool(binding and binding.inbox_thread_id == run.thread_id),
-                    is_owner=bool(binding and binding.role_scope == "owner"),
+                    is_inbox=is_inbox,
+                    is_owner=is_owner,
                     synced=bool(binding and binding.bind_mode == BindMode.SHARED),
                     model=thread.model,
+                    is_current=is_current,
+                    spawned_threads=spawned or None,
                 )
                 return await self._deliver_reply_card(run, adapter, card, fallback)
             except Exception as exc:

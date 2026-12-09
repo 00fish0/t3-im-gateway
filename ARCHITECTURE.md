@@ -7,7 +7,9 @@
 2. **Zero thread spam (Inbox + `freshContext`)**:
    - Each DM channel (Feishu DM, WeChat DM) and each Feishu group keeps **one reusable Inbox thread** inside the configured `Inbox` project (or `guest_project` for isolated guest users).
    - Explicit `/clear` or idle timeout (`inbox_idle_reset_mins`) calls `t3_thread_send(..., freshContext=True)` instead of spawning new junk threads.
-   - Formal engineering threads are only created on `/new` (defaulting to `default_work_project`, `runtimeMode="auto"`) or when the Inbox concierge explicitly launches one via T3 MCP.
+   - Formal engineering threads are only created on `/new` (defaulting to `default_work_project`, `runtimeMode="auto"`, inheriting the work project's `defaultModelSelection` + `options`) or when the Inbox concierge explicitly launches one via `t3_thread_launch`.
+   - `t3.inbox_provider`, `t3.inbox_model`, and `t3.inbox_model_options` allow running Inbox on a fast / low-reasoning profile while work threads keep full reasoning settings.
+   - When `t3.auto_watch_spawned_threads` is enabled, `T3Watcher` inspects completed owner Inbox runs (`view="activity"`) for newly launched threads (`t3_thread_launch` / `create_threads`), automatically subscribes to them (`origin="auto_watch"`), and pushes their pending questions and final results back to the originating IM chat while keeping the user's focus in Inbox.
 3. **Flexible cross-channel sync**:
    - Owner channels default to `independent` threads and can toggle `/sync on|off` to share the `owner` sync slot across Feishu & WeChat.
 4. **Role-based isolation ready for read-only expansion**:
@@ -88,12 +90,13 @@ Async context manager / client initialized with `T3Client(config: T3Config, tran
 - `async def list_projects(limit: int = 50) -> list[T3Project]`
 - `async def create_project(title: str, workspace_root: str | None = None, create_if_missing: bool = True, default_provider: str | None = None, default_model: str | None = None) -> T3Project`
 - `async def list_threads(*, project_id: str | None = None, all_projects: bool = False, limit: int = 20, settled: bool | None = None) -> list[T3Thread]`
-- `async def launch_thread(*, title: str, project_id: str, message: str | None = None, runtime_mode: str = "auto", provider: str | None = None, model: str | None = None, client_request_id: str | None = None) -> dict[str, Any]`
+- `async def launch_thread(*, title: str, project_id: str, message: str | None = None, runtime_mode: str = "auto", provider: str | None = None, model: str | None = None, options: dict[str, Any] | None = None, client_request_id: str | None = None) -> dict[str, Any]`
 - `async def send_message(*, thread_id: str, message: str, fresh_context: bool = False, mode: str = "auto", client_request_id: str | None = None) -> dict[str, Any]`
-- `async def read_thread(thread_id: str, *, limit: int = 10, view: str = "messages") -> dict[str, Any]`
+- `async def read_thread(thread_id: str, *, limit: int = 10, view: str = "messages", max_chars_per_item: int | None = None) -> dict[str, Any]`
+- `async def get_launched_threads(thread_id: str, run_id: str | None = None) -> list[T3Thread]`
 - `async def get_latest_assistant_reply(thread_id: str, run_id: str | None = None) -> tuple[T3Thread, str]`
 - `async def interrupt_thread(thread_id: str) -> dict[str, Any]`
-- `async def configure_thread(thread_id: str, *, provider: str | None = None, model: str | None = None) -> dict[str, Any]`
+- `async def configure_thread(thread_id: str, *, provider: str | None = None, model: str | None = None, options: dict[str, Any] | None = None) -> dict[str, Any]`
 - `async def settle_thread(thread_id: str, settled: bool = True) -> dict[str, Any]`
 - `async def get_capabilities() -> list[tuple[str, str, str]]` (returns runnable `(provider_instance_id, model_id, display_label)` tuples)
 - `async def list_pending_requests(thread_id: str) -> list[str]`

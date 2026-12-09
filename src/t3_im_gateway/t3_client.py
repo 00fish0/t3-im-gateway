@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from itertools import count
 from typing import Any
 
@@ -33,10 +34,33 @@ def _present(**fields: Any) -> dict[str, Any]:
     return {key: value for key, value in fields.items() if value is not None}
 
 
-def _model_selection(provider: str | None, model: str | None) -> dict[str, Any] | None:
+def _parse_model_options(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return {str(key): value for key, value in raw.items() if value is not None}
+    if isinstance(raw, list):
+        parsed: dict[str, Any] = {}
+        for item in raw:
+            if isinstance(item, dict) and item.get("id") and item.get("value") is not None:
+                parsed[str(item["id"])] = item["value"]
+        return parsed
+    return {}
+
+
+def _format_model_options(options: dict[str, Any] | None) -> list[dict[str, Any]] | None:
+    if not options:
+        return None
+    formatted = [{"id": str(key), "value": value} for key, value in options.items() if value is not None]
+    return formatted or None
+
+
+def _model_selection(
+    provider: str | None,
+    model: str | None,
+    options: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
     if not model:
         return None
-    return _present(instanceId=provider, model=model)
+    return _present(instanceId=provider, model=model, options=_format_model_options(options))
 
 
 def _project(data: dict[str, Any]) -> T3Project:
@@ -47,6 +71,7 @@ def _project(data: dict[str, Any]) -> T3Project:
         workspace_root=data.get("workspaceRoot") or "",
         default_provider=selection.get("instanceId") or selection.get("provider"),
         default_model=selection.get("model"),
+        default_options=_parse_model_options(selection.get("options")),
     )
 
 
@@ -284,6 +309,7 @@ class T3Client:
     async def launch_thread(
         self, *, title: str, project_id: str, message: str | None = None,
         runtime_mode: str = "auto", provider: str | None = None, model: str | None = None,
+        options: dict[str, Any] | None = None,
         client_request_id: str | None = None,
     ) -> dict[str, Any]:
         if self._cli_path and runtime_mode != "approval-required" and message and message.strip():
@@ -293,13 +319,22 @@ class T3Client:
             args.extend(["--title", title])
             if provider and model:
                 args.extend(["--provider", provider, "--model", model])
+                for opt_id, opt_val in (options or {}).items():
+                    if opt_val is None:
+                        continue
+                    formatted_val = (
+                        "true" if opt_val is True
+                        else "false" if opt_val is False
+                        else str(opt_val)
+                    )
+                    args.extend(["--option", f"{opt_id}={formatted_val}"])
             args.extend(["--json", project_id, "-"])
             result = await self._run_cli(args, stdin_text=message)
             result.setdefault("status", "running")
             return result
         return await self.call_tool("t3_thread_launch", _present(
             title=title, projectId=project_id, message=message, runtimeMode=runtime_mode,
-            modelSelection=_model_selection(provider, model), clientRequestId=client_request_id,
+            modelSelection=_model_selection(provider, model, options), clientRequestId=client_request_id,
         ))
 
     async def send_message(
@@ -318,9 +353,48 @@ class T3Client:
         ))
 
     async def read_thread(
-        self, thread_id: str, *, limit: int = 10, view: str = "messages",
+        self,
+        thread_id: str,
+        *,
+        limit: int = 10,
+        view: str = "messages",
+        max_chars_per_item: int | None = None,
     ) -> dict[str, Any]:
-        return await self.call_tool("t3_thread_read", {"threadId": thread_id, "limit": limit, "view": view})
+        return await self.call_tool(
+            "t3_thread_read",
+            _present(
+                threadId=thread_id,
+                limit=limit,
+                view=view,
+                maxCharsPerItem=max_chars_per_item,
+            ),
+        )
+
+    async def get_launched_threads(
+        self, thread_id: str, run_id: str | None = None,
+    ) -> list[T3Thread]:
+        """Extract threads launched via `t3_thread_launch` / `create_threads` in a run."""
+        result = await self.read_thread(
+            thread_id, limit=50, view="activity", max_chars_per_item=16000,
+        )
+        items = result.get("items", result.get("messages", []))
+        launched: list[T3Thread] = []
+        seen: set[str] = {thread_id}
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if run_id is not None and item.get("runId") != run_id:
+                continue
+            if item.get("status") in {"failed", "error"}:
+                continue
+            kind = str(item.get("type") or "")
+            if kind not in {"dynamic_tool", "tool_call", "mcp_tool", "mcp_tool_call", "tool_use"}:
+                continue
+            for entry in _extract_launched_threads(item.get("text")):
+                if entry.thread_id and entry.thread_id not in seen:
+                    seen.add(entry.thread_id)
+                    launched.append(entry)
+        return launched
 
     async def get_latest_assistant_reply(
         self, thread_id: str, run_id: str | None = None,
@@ -348,10 +422,15 @@ class T3Client:
         return await self.call_tool("t3_thread_interrupt", {"threadId": thread_id})
 
     async def configure_thread(
-        self, thread_id: str, *, provider: str | None = None, model: str | None = None,
+        self,
+        thread_id: str,
+        *,
+        provider: str | None = None,
+        model: str | None = None,
+        options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         return await self.call_tool("t3_thread_configure", _present(
-            threadId=thread_id, modelSelection=_model_selection(provider, model),
+            threadId=thread_id, modelSelection=_model_selection(provider, model, options),
         ))
 
     async def settle_thread(self, thread_id: str, settled: bool = True) -> dict[str, Any]:
@@ -445,6 +524,92 @@ def _invalid_session(detail: str) -> bool:
     return "session" in detail and any(
         word in detail for word in ("invalid", "expired", "not found", "unknown", "no active", "missing")
     )
+
+
+_LAUNCH_TOOL_SUFFIXES = ("t3_thread_launch", "create_threads")
+_OUTPUT_THREAD_ID_RE = re.compile(r'"threadId"\s*:\s*"([^"]+)"')
+
+
+def _launched_entry(
+    data: dict[str, Any], *, fallback_title: str = "", fallback_project_id: str | None = None,
+) -> T3Thread | None:
+    nested = data.get("thread") if isinstance(data.get("thread"), dict) else {}
+    thread_id = data.get("threadId") or data.get("thread_id") or nested.get("threadId") or nested.get("id")
+    if not isinstance(thread_id, str) or not thread_id:
+        return None
+    run_id = (
+        data.get("runId")
+        or data.get("run_id")
+        or data.get("activeRunId")
+        or data.get("latestRunId")
+        or nested.get("activeRunId")
+        or nested.get("latestRunId")
+    )
+    return T3Thread(
+        thread_id=thread_id,
+        project_id=data.get("projectId") or nested.get("projectId") or fallback_project_id,
+        project_title=data.get("projectTitle") or nested.get("projectTitle") or "",
+        title=data.get("title") or nested.get("title") or fallback_title,
+        link=data.get("link") or nested.get("link") or "",
+        status=data.get("status") or nested.get("status") or "running",
+        latest_run_id=run_id,
+        active_run_id=run_id,
+        model=data.get("model") or nested.get("model"),
+    )
+
+
+def _extract_launched_threads(text: Any) -> list[T3Thread]:
+    if not isinstance(text, str) or not text.strip():
+        return []
+    if not any(name in text for name in _LAUNCH_TOOL_SUFFIXES):
+        return []
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        marker = text.find('"output"')
+        if marker == -1:
+            return []
+        return [
+            T3Thread(thread_id=tid, status="running")
+            for tid in _OUTPUT_THREAD_ID_RE.findall(text[marker:])
+        ]
+    if not isinstance(payload, dict):
+        return []
+    tool_name = str(payload.get("toolName") or payload.get("tool_name") or "")
+    if not any(tool_name == name or tool_name.endswith(f".{name}") for name in _LAUNCH_TOOL_SUFFIXES):
+        return []
+    output = payload.get("output")
+    if isinstance(output, str):
+        try:
+            output = json.loads(output)
+        except ValueError:
+            return []
+    if not isinstance(output, dict):
+        return []
+    tool_input = payload.get("input") if isinstance(payload.get("input"), dict) else {}
+    entries: list[T3Thread] = []
+    if tool_name.endswith("create_threads"):
+        raw_threads = output.get("threads") or []
+        input_threads = tool_input.get("threads") or []
+        for idx, item in enumerate(raw_threads):
+            if not isinstance(item, dict):
+                continue
+            inp = input_threads[idx] if idx < len(input_threads) and isinstance(input_threads[idx], dict) else {}
+            target = inp.get("target") if isinstance(inp.get("target"), dict) else {}
+            if parsed := _launched_entry(
+                item,
+                fallback_title=str(inp.get("title") or ""),
+                fallback_project_id=target.get("projectId"),
+            ):
+                entries.append(parsed)
+    else:
+        if parsed := _launched_entry(
+            output,
+            fallback_title=str(tool_input.get("title") or ""),
+            fallback_project_id=tool_input.get("projectId"),
+        ):
+            entries.append(parsed)
+    return entries
 
 
 class suppress_os_error:

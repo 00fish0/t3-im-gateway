@@ -187,6 +187,8 @@ def build_reply_card(
     is_owner: bool = True,
     synced: bool = False,
     model: str | None = None,
+    is_current: bool = True,
+    spawned_threads: list[T3Thread] | None = None,
 ) -> dict[str, Any]:
     label, template = _STATUS.get(status, (_label(status, 40), "grey"))
     elements = [_markdown(_truncate(reply_text or "（无文本回复）"))]
@@ -195,12 +197,36 @@ def build_reply_card(
     note = "发送 `/help` 查看命令。"
     if is_owner:
         buttons = [_sync_button(synced)]
-        if not is_inbox:
-            buttons[0:0] = [
-                _button("返回 Inbox", "go_inbox"),
-                _button("结束线程", "done_thread", thread_id=thread_id),
+        if spawned_threads:
+            spawn_buttons = [
+                _button(
+                    f"切换 · {_label(item.title or item.thread_id, 20)}",
+                    "use_thread",
+                    thread_id=item.thread_id,
+                    thread_title=item.title or item.thread_id,
+                )
+                for item in spawned_threads[:2]
             ]
-            note = "可发送 `/inbox` 返回收件箱，或 `/done` 结束当前线程。"
+            buttons[0:0] = spawn_buttons
+            note = "已自动跟踪新开线程，有提问或完成后会自动推送。"
+        elif not is_inbox:
+            if is_current:
+                buttons[0:0] = [
+                    _button("返回 Inbox", "go_inbox"),
+                    _button("结束线程", "done_thread", thread_id=thread_id),
+                ]
+                note = "可发送 `/inbox` 返回收件箱，或 `/done` 结束当前线程。"
+            else:
+                buttons[0:0] = [
+                    _button(
+                        "切换继续聊",
+                        "use_thread",
+                        thread_id=thread_id,
+                        thread_title=thread_title or thread_id,
+                    ),
+                    _button("结束线程", "done_thread", thread_id=thread_id),
+                ]
+                note = "当前焦点仍在收件箱；点「切换继续聊」或发 `/use` 可进入该线程。"
         note += " `/sync on|off` 切换同步。"
         elements.append(_button_row(*buttons))
     return _card(
