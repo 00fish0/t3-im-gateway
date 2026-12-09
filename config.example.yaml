@@ -1,0 +1,102 @@
+# t3-im-gateway example configuration
+# Copy to config.yaml and set secrets in .env or environment variables.
+# NEVER commit real tokens, secrets, or private user IDs to git.
+
+data_dir: ./data
+log_level: INFO
+
+t3:
+  mcp_url: "http://127.0.0.1:3773/mcp"
+  # Provide either token (via env var) or token_file:
+  token: "${T3_MCP_TOKEN:-}"
+  token_file: "${T3_MCP_TOKEN_FILE:-}"
+  # Optional local `t3` CLI binary + `--base-dir` (T3CODE_HOME).
+  # Recommended on the same host as T3 Code so `auto` mode threads can be launched
+  # and messaged via the official `t3 thread start|send` CLI (T3 external /mcp caps
+  # unthreaded clients to approval-required).
+  cli_path: null
+  cli_base_dir: null
+  # Formal engineering threads created by /new land here by default:
+  default_work_project: "MyProject"
+  # Reusable inbox & group threads live here to prevent thread spam:
+  inbox_project: "Inbox"
+  # Optional isolated project for non-owner guest users (defaults to inbox_project if omitted):
+  guest_project: ""
+  # Recommended "auto" for mobile/IM usage so runs do not stall on interactive approvals:
+  default_runtime_mode: "auto"
+  # Optional default provider/model override for newly launched threads (omit to inherit T3 project default):
+  default_provider: null
+  default_model: null
+  # Automatically send freshContext=true in reusable inbox/group threads after this many idle minutes:
+  inbox_idle_reset_mins: 120
+  group_idle_reset_mins: 120
+  request_timeout_sec: 30.0
+  watcher_poll_interval_sec: 2.5
+
+feishu:
+  enabled: true
+  app_id: "${FEISHU_APP_ID}"
+  app_secret: "${FEISHU_APP_SECRET}"
+  # "feishu" (China) or "lark" (International)
+  domain: "feishu"
+  # Open IDs (ou_xxx) of owner(s) with full control:
+  owner_ids:
+    - "${FEISHU_OWNER_OPEN_ID}"
+  # Optional allowlisted guest Open IDs (isolated from owner threads & management commands):
+  guest_ids: []
+  # Reply when @mentioned in Feishu group chats (uses one reusable thread per group):
+  allow_groups: true
+  # Empty list = allow any group where an allowlisted user @mentions the bot; or specify oc_xxx IDs:
+  allowed_group_ids: []
+  # Use Feishu Card 2.0 interactive cards with clickable buttons (command fallbacks always work too):
+  enable_cards: true
+  # Emoji reaction attached immediately on message receipt (set "" to disable):
+  reaction_emoji: "THUMBSUP"
+  # Optional owner DM chat_id (oc_xxx) for outbound notifications before first DM; auto-learned on first DM:
+  owner_dm_chat_id: null
+
+weixin:
+  enabled: false
+  base_url: "https://ilinkai.weixin.qq.com"
+  token: "${WEIXIN_ILINK_TOKEN:-}"
+  account_id: "${WEIXIN_ACCOUNT_ID:-}"
+  # Personal WeChat peer IDs (xxx@im.wechat):
+  owner_ids:
+    - "${WEIXIN_OWNER_ID:-}"
+  guest_ids: []
+  # Optional directory storing get_updates.buf and context_tokens.json (defaults to <data_dir>/weixin):
+  state_dir: ""
+  poll_timeout_sec: 35
+  max_chunk_chars: 1800
+  send_min_interval_sec: 0.8
+
+notify:
+  enabled: true
+  socket_path: "./data/notify.sock"
+  default_channel: "feishu"
+
+roles:
+  owner:
+    allowed_commands: ["*"]
+    can_view_all_threads: true
+    can_switch_project: true
+    can_switch_model: true
+    can_sync: true
+    can_watch: true
+    can_use_work_project: true
+    policy_mode: "standard"
+    runtime_mode: "auto"
+    system_prefix: ""
+
+  guest:
+    allowed_commands: ["/help", "/clear"]
+    can_view_all_threads: false
+    can_switch_project: false
+    can_switch_model: false
+    can_sync: false
+    can_watch: false
+    can_use_work_project: false
+    # Switch to "query_only" to enforce read-only query guardrails for guests:
+    policy_mode: "standard"
+    runtime_mode: "auto"
+    system_prefix: ""

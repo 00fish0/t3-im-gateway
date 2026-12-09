@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling>=1.24.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "t3-im-gateway"
+version = "0.1.0"
+description = "Thin, T3-native IM gateway connecting Feishu (Lark) and personal WeChat (iLink) to T3 Code."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+keywords = ["t3-code", "mcp", "feishu", "lark", "wechat", "weixin", "bot", "gateway"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "httpx>=0.27.0",
+    "lark-oapi>=1.4.0",
+    "pydantic>=2.7.0",
+    "pyyaml>=6.0.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/00fish0/t3-im-gateway"
+Repository = "https://github.com/00fish0/t3-im-gateway"
+Issues = "https://github.com/00fish0/t3-im-gateway/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+t3-im-gateway = "t3_im_gateway.main:cli_main"
+t3-im-notify = "t3_im_gateway.notify:cli_main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/t3_im_gateway"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

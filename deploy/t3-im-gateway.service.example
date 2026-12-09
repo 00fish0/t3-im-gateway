@@ -1,0 +1,21 @@
+[Unit]
+Description=T3 IM Gateway (Feishu & WeChat iLink to T3 Code)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+Group=YOUR_GROUP
+WorkingDirectory=/path/to/t3-im-gateway
+EnvironmentFile=/path/to/t3-im-gateway/.env
+ExecStart=/path/to/t3-im-gateway/.venv/bin/t3-im-gateway run --config /path/to/config.yaml
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

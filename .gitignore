@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Local runtime config, secrets, and state
+.env
+.env.*
+!.env.example
+config.yaml
+config.local.yaml
+*.local.yaml
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sock
+context_tokens.json
+get_updates.buf
+mcp-token
