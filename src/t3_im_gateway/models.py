@@ -153,6 +153,7 @@ class T3Project(BaseModel):
     workspace_root: str = ""
     default_provider: str | None = None
     default_model: str | None = None
+    default_options: dict[str, Any] = Field(default_factory=dict)
 
 
 class T3Thread(BaseModel):

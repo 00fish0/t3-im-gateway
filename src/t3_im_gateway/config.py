@@ -77,6 +77,11 @@ class T3Config(BaseModel):
     default_runtime_mode: str = "auto"
     default_provider: str | None = None
     default_model: str | None = None
+    default_model_options: dict[str, Any] = Field(default_factory=dict)
+    inbox_provider: str | None = None
+    inbox_model: str | None = None
+    inbox_model_options: dict[str, Any] = Field(default_factory=dict)
+    auto_watch_spawned_threads: bool = True
     inbox_idle_reset_mins: int = 120
     group_idle_reset_mins: int = 120
     request_timeout_sec: float = 30.0

@@ -61,10 +61,10 @@ flowchart LR
 
 ### 4 个核心设计亮点
 
-1. **零废对话污染（`Inbox` 复用 + `freshContext`）**
-   - 飞书私聊（`飞书收件箱`）、微信私聊（`微信随手问`）以及每个飞书群聊（`群聊 · <群名>`）各自只复用 `Inbox` 项目里的**一条持久化线程**。
+1. **快慢双轨 + 零废对话污染（`Inbox` 复用 + 大任务自动分流追踪）**
+   - 飞书私聊（`飞书收件箱`）、微信私聊（`微信随手问`）以及每个飞书群聊（`群聊 · <群名>`）各自只复用 `Inbox` 项目里的**一条持久化线程**，并可通过 `inbox_provider` / `inbox_model` / `inbox_model_options` 单独配置 Fast + 低思考强度以秒级响应随手问。
    - 发 `/clear` 或闲置超时（默认 120 分钟）自动重置上下文，不往你的主力工程项目里制造垃圾线程。
-   - 真正要干重活时，发 `/new <任务>` 才会以 `auto` 模式在你的工作项目里开启正式线程。
+   - 真正要干重活时，既可发 `/new <任务>` 显式在工作项目开启正式线程（自动继承工作项目自身的强推理 `defaultModelSelection` 与 `options`），也可让 Inbox 助手按 `AGENTS.md` 自动调 `t3_thread_launch` 新开线程——开启 `auto_watch_spawned_threads: true` 后，网关会自动追踪新开线程并把中途提问与最终结果推回飞书/微信，同时保持你的对话焦点留在轻快的收件箱。
 2. **跨渠道独立 / 同步自由切换（`/sync on|off`）**
    - 默认飞书和微信各自绑定独立线程，互不打扰；执行 `/sync on` 后即可让飞书、微信和 T3 Web 指向同一条活跃线程，走到哪聊到哪。
 3. **T3 MCP + 官方本地 `t3` CLI 混合驱动（真正可用 `auto` 模式）**
@@ -212,7 +212,7 @@ uv run ruff check src tests
 uv run pytest -v
 ```
 
-- 内置 **78 项单元测试与端到端集成测试**，覆盖 MCP/CLI 混合客户端、SQLite WAL 状态机、RBAC 策略、路由、飞书 Card 2.0 构建与 WebSocket 生命周期、微信 iLink 长轮询与限流重试、`T3Watcher` 及 `NotifyServer`。
+- 内置 **83 项单元测试与端到端集成测试**，覆盖 MCP/CLI 混合客户端（含模型 options 透传与新线程发现）、SQLite WAL 状态机、RBAC 策略、路由、飞书 Card 2.0 构建与 WebSocket 生命周期、微信 iLink 长轮询与限流重试、`T3Watcher` 自动追踪及 `NotifyServer`。
 - 模块边界与接口契约见 [`ARCHITECTURE.md`](ARCHITECTURE.md)。
 - GitHub Actions CI 模板见 [`deploy/github-actions-ci.yml.example`](deploy/github-actions-ci.yml.example)。
 

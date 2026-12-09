@@ -61,10 +61,10 @@ flowchart LR
 
 ### 4 Design Highlights
 
-1. **Zero Junk-Thread Spam (`Inbox` + `freshContext`)**
-   - Every DM channel (`Feishu Inbox`, `WeChat Quick Ask`) and every Feishu group reuses **one persistent thread** inside a dedicated `Inbox` project.
+1. **Fast/Heavy Dual-Track & Zero Thread Spam (`Inbox` + Auto-Watch)**
+   - Every DM channel (`Feishu Inbox`, `WeChat Quick Ask`) and every Feishu group reuses **one persistent thread** inside a dedicated `Inbox` project — optionally pinned to a fast / low-effort profile (`inbox_provider`, `inbox_model`, `inbox_model_options`) for instant replies.
    - Explicit `/clear` or idle timeout (`inbox_idle_reset_mins: 120`) resets context without littering your engineering projects.
-   - Heavy work is promoted cleanly to your work project via `/new <task>` (or by your Inbox concierge via `t3_thread_launch`).
+   - Heavy work is promoted cleanly to your work project via `/new <task>` (preserving the work project's own full reasoning `defaultModelSelection` + options) or automatically spawned by the Inbox concierge via `t3_thread_launch` — with `auto_watch_spawned_threads: true`, the gateway automatically tracks spawned threads and pushes their questions and final results back to Feishu/WeChat while your chat stays in Inbox.
 2. **Independent by Default, Synced on Demand (`/sync on|off`)**
    - Keep Feishu DM and WeChat DM bound to separate threads by default, or flip `/sync on` to share one active target thread across Feishu, WeChat, and T3 Web.
 3. **Hybrid T3 MCP + Local `t3` CLI (`auto` Mode Ready)**
@@ -212,7 +212,7 @@ uv run ruff check src tests
 uv run pytest -v
 ```
 
-- **78 unit & end-to-end integration tests** covering `T3Client` (MCP + CLI), SQLite WAL state, RBAC policy, `MessageRouter`, Feishu Card 2.0 builders & SDK WebSocket lifecycle, WeChat iLink long-polling & throttling, `T3Watcher`, and `NotifyServer`.
+- **83 unit & end-to-end integration tests** covering `T3Client` (MCP + CLI + model options + launched-thread discovery), SQLite WAL state, RBAC policy, `MessageRouter`, Feishu Card 2.0 builders & SDK WebSocket lifecycle, WeChat iLink long-polling & throttling, `T3Watcher` auto-watch, and `NotifyServer`.
 - See [`ARCHITECTURE.md`](ARCHITECTURE.md) for module boundaries and interface contracts.
 - A ready-to-use GitHub Actions workflow template is provided at [`deploy/github-actions-ci.yml.example`](deploy/github-actions-ci.yml.example).
 

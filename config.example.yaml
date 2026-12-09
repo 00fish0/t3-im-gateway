@@ -24,9 +24,19 @@ t3:
   guest_project: ""
   # Recommended "auto" for mobile/IM usage so runs do not stall on interactive approvals:
   default_runtime_mode: "auto"
-  # Optional default provider/model override for newly launched threads (omit to inherit T3 project default):
+  # Optional default provider/model/options override for newly launched threads
+  # (omit to inherit each T3 project's own defaultModelSelection + options):
   default_provider: null
   default_model: null
+  default_model_options: {}
+  # Optional dedicated fast/low-effort profile for reusable Inbox/group/guest threads
+  # while keeping /new formal work threads on their project's full reasoning defaults:
+  inbox_provider: null
+  inbox_model: null
+  inbox_model_options: {}
+  # Automatically watch threads launched by the owner's Inbox concierge (via t3_thread_launch)
+  # and push their questions and final results back to the originating IM chat:
+  auto_watch_spawned_threads: true
   # Automatically send freshContext=true in reusable inbox/group threads after this many idle minutes:
   inbox_idle_reset_mins: 120
   group_idle_reset_mins: 120

@@ -223,3 +223,167 @@ async def test_cli_launch_and_send_for_auto_mode(monkeypatch):
             "--json", "mcp:cli-1", "-",
         )
         assert calls[1] == b"Follow up"
+
+
+async def test_model_options_parsed_and_forwarded_for_cli_and_mcp(monkeypatch):
+    commands = []
+
+    class FakeProc:
+        returncode = 0
+
+        async def communicate(self, _stdin_bytes=None):
+            return b'{"threadId":"mcp:cli-opt","runId":"run-opt"}', b""
+
+        def kill(self):
+            pass
+
+    async def fake_exec(*cmd, **_kwargs):
+        commands.append(cmd)
+        return FakeProc()
+
+    monkeypatch.setattr("asyncio.create_subprocess_exec", fake_exec)
+    cfg = T3Config(cli_path="/usr/local/bin/t3", cli_base_dir="/tmp/t3-home")
+    async with T3Client(cfg) as client:
+        await client.launch_thread(
+            title="Inbox",
+            project_id="proj-inbox",
+            message="Fast question",
+            runtime_mode="auto",
+            provider="provider-a",
+            model="example-model",
+            options={"serviceTier": "priority", "reasoningEffort": "low", "fastMode": True},
+        )
+        assert commands[0] == (
+            "/usr/local/bin/t3", "thread", "start", "--base-dir", "/tmp/t3-home",
+            "--title", "Inbox", "--provider", "provider-a", "--model", "example-model",
+            "--option", "serviceTier=priority", "--option", "reasoningEffort=low",
+            "--option", "fastMode=true", "--json", "proj-inbox", "-",
+        )
+
+    async with T3Client(T3Config()) as client:
+        tool = AsyncMock(side_effect=[
+            {"projects": [{
+                "id": "proj-work",
+                "title": "Work",
+                "defaultModelSelection": {
+                    "instanceId": "provider-a",
+                    "model": "example-pro",
+                    "options": [{"id": "reasoningEffort", "value": "xhigh"}],
+                },
+            }]},
+            {"threadId": "mcp:launch-1", "runId": "run-1"},
+            {"sequence": 42},
+        ])
+        monkeypatch.setattr(client, "call_tool", tool)
+        projects = await client.list_projects()
+        assert projects[0].default_options == {"reasoningEffort": "xhigh"}
+
+        await client.launch_thread(
+            title="Work task",
+            project_id="proj-work",
+            message="Deep work",
+            provider="provider-a",
+            model="example-pro",
+            options={"reasoningEffort": "xhigh"},
+        )
+        assert tool.await_args_list[1].args == ("t3_thread_launch", {
+            "title": "Work task",
+            "projectId": "proj-work",
+            "message": "Deep work",
+            "runtimeMode": "auto",
+            "modelSelection": {
+                "instanceId": "provider-a",
+                "model": "example-pro",
+                "options": [{"id": "reasoningEffort", "value": "xhigh"}],
+            },
+        })
+
+        await client.configure_thread(
+            "mcp:launch-1",
+            provider="provider-a",
+            model="example-model",
+            options={"serviceTier": "priority", "reasoningEffort": "low"},
+        )
+        assert tool.await_args_list[2].args == ("t3_thread_configure", {
+            "threadId": "mcp:launch-1",
+            "modelSelection": {
+                "instanceId": "provider-a",
+                "model": "example-model",
+                "options": [
+                    {"id": "serviceTier", "value": "priority"},
+                    {"id": "reasoningEffort", "value": "low"},
+                ],
+            },
+        })
+
+
+async def test_get_launched_threads_extracts_only_new_threads_for_run(monkeypatch):
+    async with T3Client(T3Config()) as client:
+        tool = AsyncMock(return_value={
+            "thread": {"threadId": "inbox-1"},
+            "items": [
+                {
+                    "type": "dynamic_tool",
+                    "status": "completed",
+                    "runId": "run-1",
+                    "text": json.dumps({
+                        "toolName": "t3-code.t3_thread_list",
+                        "input": {"allProjects": True},
+                        "output": {"threads": [{"threadId": "old-thread"}]},
+                    }),
+                },
+                {
+                    "type": "dynamic_tool",
+                    "status": "completed",
+                    "runId": "run-other",
+                    "text": json.dumps({
+                        "toolName": "t3-code.t3_thread_launch",
+                        "input": {"title": "Wrong run"},
+                        "output": {"threadId": "wrong-run-thread", "runId": "r-wrong"},
+                    }),
+                },
+                {
+                    "type": "dynamic_tool",
+                    "status": "failed",
+                    "runId": "run-1",
+                    "text": json.dumps({
+                        "toolName": "t3-code.t3_thread_launch",
+                        "input": {"title": "Failed"},
+                        "output": {"threadId": "failed-thread"},
+                    }),
+                },
+                {
+                    "type": "dynamic_tool",
+                    "status": "completed",
+                    "runId": "run-1",
+                    "text": json.dumps({
+                        "toolName": "t3-code.t3_thread_launch",
+                        "input": {"title": "Deep refactor", "projectId": "proj-work"},
+                        "output": {
+                            "threadId": "spawned-1",
+                            "runId": "spawn-run-1",
+                            "link": "[Deep refactor](t3-thread://v2/env/spawned-1)",
+                            "status": "running",
+                        },
+                    }),
+                },
+                {
+                    "type": "dynamic_tool",
+                    "status": "completed",
+                    "runId": "run-1",
+                    "text": json.dumps({
+                        "toolName": "t3-code.create_threads",
+                        "input": {"threads": [{"title": "Batch task", "target": {"projectId": "proj-work"}}]},
+                        "output": {"threads": [{"threadId": "spawned-2", "runId": "spawn-run-2"}]},
+                    }),
+                },
+            ],
+        })
+        monkeypatch.setattr(client, "call_tool", tool)
+        launched = await client.get_launched_threads("inbox-1", run_id="run-1")
+        assert [t.thread_id for t in launched] == ["spawned-1", "spawned-2"]
+        assert launched[0].title == "Deep refactor"
+        assert launched[0].project_id == "proj-work"
+        assert launched[0].active_run_id == "spawn-run-1"
+        assert launched[1].title == "Batch task"
+        assert launched[1].active_run_id == "spawn-run-2"

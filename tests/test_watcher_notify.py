@@ -180,6 +180,101 @@ async def test_watcher_continues_after_thread_read_error(state):
     assert [entry.thread_id for entry in state.list_active_tracked_runs()] == ["unavailable-thread"]
 
 
+async def test_watcher_auto_watches_spawned_thread_from_owner_inbox_and_delivers_result(state):
+    inbox_run = state.add_tracked_run(tracked_run(
+        Platform.FEISHU, thread_id="inbox-thread", thread_title="飞书收件箱",
+        run_id="inbox-run-1", status_message_id="inbox-status-card",
+    ))
+    state.upsert_binding(RouteBinding(
+        channel_key=inbox_run.channel_key,
+        chat_type=ChatType.DM,
+        chat_id=inbox_run.chat_id,
+        platform=Platform.FEISHU,
+        role_scope="owner",
+        active_thread_id="inbox-thread",
+        inbox_thread_id="inbox-thread",
+    ))
+    client = Mock()
+    client.read_thread = AsyncMock(side_effect=[
+        {"thread": {"status": "completed", "latestRunId": "inbox-run-1"}},
+        {"thread": {"status": "completed", "title": "Deep Bugfix", "latestRunId": "work-run-1"}},
+    ])
+    client.get_latest_assistant_reply = AsyncMock(side_effect=[
+        (T3Thread(thread_id="inbox-thread", title="飞书收件箱"), "已新开线程处理该工程任务。"),
+        (
+            T3Thread(
+                thread_id="work-thread-1",
+                title="Deep Bugfix",
+                project_title="Work",
+                link="[Deep Bugfix](t3-thread://v2/env/work-thread-1)",
+            ),
+            "根因已定位并修复完成。",
+        ),
+    ])
+    client.get_launched_threads = AsyncMock(return_value=[
+        T3Thread(
+            thread_id="work-thread-1",
+            title="Deep Bugfix",
+            project_id="proj-work",
+            project_title="Work",
+            active_run_id="work-run-1",
+            status="running",
+        )
+    ])
+    adapter = adapter_mock()
+    adapter.update_card.return_value = True
+    watcher = T3Watcher(GatewayConfig(), client, state, {Platform.FEISHU: adapter})
+
+    # First poll: Inbox finishes and auto-registers the spawned thread for tracking.
+    await watcher.poll_once()
+    client.get_launched_threads.assert_awaited_once_with("inbox-thread", run_id="inbox-run-1")
+    active = state.list_active_tracked_runs()
+    assert len(active) == 1
+    assert active[0].thread_id == "work-thread-1"
+    assert active[0].origin == "auto_watch"
+    inbox_card_json = json.dumps(adapter.update_card.await_args.args[1], ensure_ascii=False)
+    assert '"action": "use_thread"' in inbox_card_json
+    assert '"thread_id": "work-thread-1"' in inbox_card_json
+
+    # Second poll: Spawned thread finishes and delivers its result card while focus stayed in Inbox.
+    await watcher.poll_once()
+    assert state.list_active_tracked_runs() == []
+    adapter.send_card.assert_awaited_once()
+    spawned_card_json = json.dumps(adapter.send_card.await_args.args[1], ensure_ascii=False)
+    assert "根因已定位并修复完成" in spawned_card_json
+    assert "切换继续聊" in spawned_card_json
+    assert '"action": "done_thread"' in spawned_card_json
+
+
+async def test_watcher_does_not_auto_watch_from_group_or_guest_inbox(state):
+    group_run = state.add_tracked_run(tracked_run(
+        Platform.FEISHU, channel_key="feishu:group:g1", chat_id="g1",
+        thread_id="group-inbox", run_id="g-run-1",
+    ))
+    state.upsert_binding(RouteBinding(
+        channel_key=group_run.channel_key,
+        chat_type=ChatType.GROUP,
+        chat_id="g1",
+        platform=Platform.FEISHU,
+        role_scope="group",
+        active_thread_id="group-inbox",
+        inbox_thread_id="group-inbox",
+    ))
+    client = Mock()
+    client.read_thread = AsyncMock(return_value={"thread": {"status": "completed"}})
+    client.get_latest_assistant_reply = AsyncMock(return_value=(
+        T3Thread(thread_id="group-inbox", title="群聊"), "已处理",
+    ))
+    client.get_launched_threads = AsyncMock(return_value=[
+        T3Thread(thread_id="private-work", title="Secret", active_run_id="r1")
+    ])
+    adapter = adapter_mock()
+    watcher = T3Watcher(GatewayConfig(), client, state, {Platform.FEISHU: adapter})
+    await watcher.poll_once()
+    client.get_launched_threads.assert_not_awaited()
+    assert state.list_active_tracked_runs() == []
+
+
 @pytest.fixture
 def short_sock(tmp_path):
     if len(str(tmp_path / "n.sock")) < 100:
